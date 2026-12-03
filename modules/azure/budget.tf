@@ -12,6 +12,13 @@ locals {
   )
 }
 
+# Records when the budget was created; Azure budgets start on the first day of
+# that month. (plantimestamp() is not usable here: Terraform 1.9 evaluates it
+# as 0001-01-01 during validation.)
+resource "time_static" "budget" {
+  count = local.budget_enabled ? 1 : 0
+}
+
 resource "azurerm_consumption_budget_resource_group" "this" {
   count = local.budget_enabled ? 1 : 0
 
@@ -21,7 +28,7 @@ resource "azurerm_consumption_budget_resource_group" "this" {
   time_grain        = "Monthly"
 
   time_period {
-    start_date = formatdate("YYYY-MM-01'T'00:00:00Z", plantimestamp())
+    start_date = formatdate("YYYY-MM-01'T'00:00:00Z", time_static.budget[0].rfc3339)
   }
 
   filter {

@@ -62,3 +62,6 @@ skip-check:
   - CKV_GCP_109       # log_min_messages = error
   - CKV_GCP_110       # cloudsql.enable_pgaudit = on
   - CKV_GCP_111       # log_statement = ddl
+  - CKV_GCP_137       # log_error_verbosity = default
+  - CKV_GCP_145       # log_statement = ddl
+  - CKV_GCP_138       # MySQL skip_show_database = on (same dynamic block, MySQL branch)
