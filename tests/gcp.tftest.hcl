@@ -173,3 +173,41 @@ run "platform_services" {
     error_message = "Alert policies not wired."
   }
 }
+
+run "budget" {
+  module {
+    source = "./modules/gcp"
+  }
+
+  variables {
+    billing_account = "000000-AAAAAA-BBBBBB"
+    budget          = { monthly_amount = 300.25, currency = "EUR" }
+    monitoring      = { alert_emails = ["finance@example.com"] }
+  }
+
+  assert {
+    condition     = google_billing_budget.this[0].amount[0].specified_amount[0].units == "300" && google_billing_budget.this[0].amount[0].specified_amount[0].nanos == 250000000
+    error_message = "Amount must be split into units and nanos."
+  }
+  assert {
+    condition     = google_billing_budget.this[0].budget_filter[0].labels["deployment"] == "acme-dev"
+    error_message = "Budget must be filtered to this deployment's label."
+  }
+  assert {
+    condition     = length(google_billing_budget.this[0].threshold_rules) == 4 && length(google_billing_budget.this[0].all_updates_rule[0].monitoring_notification_channels) == 1
+    error_message = "Thresholds or notification channels not wired."
+  }
+}
+
+run "budget_requires_billing_account" {
+  command = plan
+  module {
+    source = "./modules/gcp"
+  }
+
+  variables {
+    budget = { monthly_amount = 100 }
+  }
+
+  expect_failures = [google_billing_budget.this]
+}

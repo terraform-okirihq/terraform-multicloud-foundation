@@ -167,6 +167,16 @@ variable "monitoring" {
   default = {}
 }
 
+variable "budget" {
+  description = "Monthly cost budget for this deployment: { monthly_amount (null = no budget), currency, thresholds (% of the amount, max 4) }. Alerts go to monitoring.alert_emails for actual spend at each threshold and for forecasted spend reaching 100%."
+  type = object({
+    monthly_amount = optional(number)
+    currency       = optional(string, "USD")
+    thresholds     = optional(list(number), [50, 80, 100])
+  })
+  default = {}
+}
+
 variable "deletion_protection" {
   description = "Protect stateful resources (databases, clusters, Cloud Run) from deletion."
   type        = bool
@@ -186,6 +196,12 @@ variable "storage_force_destroy" {
 variable "project_id" {
   description = "GCP project ID to deploy into."
   type        = string
+}
+
+variable "billing_account" {
+  description = "Billing account ID (XXXXXX-XXXXXX-XXXXXX). Required when budget.monthly_amount is set."
+  type        = string
+  default     = null
 }
 
 variable "storage_class" {

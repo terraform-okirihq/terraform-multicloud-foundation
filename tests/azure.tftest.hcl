@@ -194,3 +194,23 @@ run "ha_requires_non_burstable_sku" {
 
   expect_failures = [azurerm_postgresql_flexible_server.this]
 }
+
+run "budget" {
+  module {
+    source = "./modules/azure"
+  }
+
+  variables {
+    budget     = { monthly_amount = 1200 }
+    monitoring = { alert_emails = ["finance@example.com"] }
+  }
+
+  assert {
+    condition     = azurerm_consumption_budget_resource_group.this[0].resource_group_id == "/subscriptions/00000000-0000-0000-0000-000000000003/resourceGroups/rg-acme-platform-prod"
+    error_message = "Budget must target the deployment's resource group."
+  }
+  assert {
+    condition     = length(azurerm_consumption_budget_resource_group.this[0].notification) == 4 && length([for n in azurerm_consumption_budget_resource_group.this[0].notification : n if n.threshold_type == "Forecasted"]) == 1
+    error_message = "Expected three actual alerts plus one forecast alert."
+  }
+}

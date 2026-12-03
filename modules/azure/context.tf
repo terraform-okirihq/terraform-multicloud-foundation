@@ -18,6 +18,7 @@ module "context" {
   security            = var.security # accepted for interface parity; not used on Azure yet
   monitoring          = var.monitoring
   deletion_protection = var.deletion_protection
+  budget              = var.budget
 }
 
 locals {
@@ -33,6 +34,7 @@ locals {
   functions           = module.context.functions
   monitoring          = module.context.monitoring
   deletion_protection = module.context.deletion_protection
+  budget              = module.context.budget
 
   default_subnet = module.context.default_subnet
 

@@ -15,6 +15,7 @@ locals {
     databases           = one(concat(module.aws[*].databases, module.azure[*].databases, module.gcp[*].databases))
     containers          = one(concat(module.aws[*].containers, module.azure[*].containers, module.gcp[*].containers))
     functions           = one(concat(module.aws[*].functions, module.azure[*].functions, module.gcp[*].functions))
+    budget              = one(concat(module.aws[*].budget, module.azure[*].budget, module.gcp[*].budget))
     kms_key_id          = one(concat(module.aws[*].kms_key_id, module.azure[*].kms_key_id, module.gcp[*].kms_key_id))
     tags                = one(concat(module.aws[*].tags, module.azure[*].tags, module.gcp[*].tags))
   }
@@ -98,6 +99,11 @@ output "containers" {
 output "functions" {
   description = "Map of function key => { name, url }."
   value       = local.selected.functions
+}
+
+output "budget" {
+  description = "Monthly budget: { id, amount, currency } (null when not set)."
+  value       = local.selected.budget
 }
 
 output "kms_key_id" {

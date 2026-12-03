@@ -125,3 +125,12 @@ output "alert_topic" {
   description = "SNS topic ARN receiving alerts (null without alert_emails)."
   value       = one(aws_sns_topic.alerts[*].arn)
 }
+
+output "budget" {
+  description = "Monthly budget: { id, amount, currency } (null when budget.monthly_amount is not set)."
+  value = local.budget_enabled ? {
+    id       = aws_budgets_budget.this[0].id
+    amount   = local.budget.monthly_amount
+    currency = local.budget.currency
+  } : null
+}
