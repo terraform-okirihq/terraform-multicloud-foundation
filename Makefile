@@ -21,6 +21,6 @@ test:
 	terraform init -backend=false -input=false >/dev/null && terraform test
 
 security: ## Run the same scanners as CI (requires gitleaks, trivy, checkov installed)
-	gitleaks detect --source . --redact
+	gitleaks git . --redact
 	trivy config --severity CRITICAL,HIGH,MEDIUM --ignorefile .trivyignore.yaml .
 	checkov -d . --config-file .checkov.yaml --quiet

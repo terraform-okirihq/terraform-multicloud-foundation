@@ -68,6 +68,13 @@ The release workflow uses the `RELEASE_PLEASE_TOKEN` repository secret: a fine-g
 personal access token (or GitHub App token) limited to this repository with
 **Contents** and **Pull requests** set to read/write.
 
+## GitHub Actions
+
+Actions are pinned to full commit SHAs with the version in a comment
+(`uses: actions/checkout@<sha> # v7.0.1`), and workflows get no permissions at the
+top level, so each job asks only for what it needs. Dependabot updates the pins
+weekly. Keep both rules when adding a workflow.
+
 ## Design rules
 
 - `modules/aws`, `modules/azure` and `modules/gcp` must keep an **identical shared
