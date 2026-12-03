@@ -18,6 +18,7 @@ module "context" {
   security            = var.security
   monitoring          = var.monitoring
   deletion_protection = var.deletion_protection
+  budget              = var.budget
 }
 
 locals {
@@ -34,6 +35,7 @@ locals {
   security            = module.context.security
   monitoring          = module.context.monitoring
   deletion_protection = module.context.deletion_protection
+  budget              = module.context.budget
 
   private_subnet_keys = module.context.private_subnet_keys
   public_subnet_keys  = module.context.public_subnet_keys

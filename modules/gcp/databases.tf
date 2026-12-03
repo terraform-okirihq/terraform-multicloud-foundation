@@ -18,8 +18,15 @@ locals {
     "log_min_messages"        = "error"
     "log_min_error_statement" = "error"
     "log_statement"           = "ddl"
+    "log_error_verbosity"     = "default"
     "cloudsql.enable_pgaudit" = "on"
     "pgaudit.log"             = "ddl,role"
+  }
+
+  # MySQL hardening (CIS GCP 6.1).
+  mysql_flags = {
+    "skip_show_database" = "on"
+    "local_infile"       = "off"
   }
 }
 
@@ -95,7 +102,7 @@ resource "google_sql_database_instance" "this" {
     }
 
     dynamic "database_flags" {
-      for_each = each.value.engine == "postgres" ? local.postgres_flags : {}
+      for_each = each.value.engine == "postgres" ? local.postgres_flags : local.mysql_flags
       content {
         name  = database_flags.key
         value = database_flags.value

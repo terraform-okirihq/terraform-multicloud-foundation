@@ -114,3 +114,12 @@ output "kms_key_id" {
   description = "Cloud KMS key ID (null unless security.customer_managed_keys)."
   value       = local.kms_key_id
 }
+
+output "budget" {
+  description = "Monthly budget: { id, amount, currency } (null when budget.monthly_amount is not set)."
+  value = local.budget_enabled ? {
+    id       = google_billing_budget.this[0].id
+    amount   = local.budget.monthly_amount
+    currency = local.budget.currency
+  } : null
+}

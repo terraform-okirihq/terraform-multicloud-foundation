@@ -14,7 +14,9 @@ mock_provider "random" {
 mock_provider "archive" {
   source = "./tests/mocks/archive"
 }
-mock_provider "time" {}
+mock_provider "time" {
+  source = "./tests/mocks/time"
+}
 
 variables {
   name        = "acme"

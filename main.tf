@@ -24,6 +24,7 @@ module "aws" {
   security              = var.security
   monitoring            = var.monitoring
   deletion_protection   = var.deletion_protection
+  budget                = var.budget
 
   storage_force_destroy = var.storage_force_destroy
   availability_zones    = var.aws.availability_zones
@@ -54,6 +55,7 @@ module "azure" {
   security              = var.security
   monitoring            = var.monitoring
   deletion_protection   = var.deletion_protection
+  budget                = var.budget
 
   resource_group_name      = var.azure.resource_group_name
   storage_replication_type = var.azure.storage_replication_type
@@ -82,8 +84,10 @@ module "gcp" {
   security              = var.security
   monitoring            = var.monitoring
   deletion_protection   = var.deletion_protection
+  budget                = var.budget
 
   storage_force_destroy = var.storage_force_destroy
   project_id            = coalesce(var.gcp.project_id, "unset")
   storage_class         = var.gcp.storage_class
+  billing_account       = var.gcp.billing_account
 }

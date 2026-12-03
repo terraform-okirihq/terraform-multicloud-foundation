@@ -269,3 +269,43 @@ run "no_cmk_means_no_sns_encryption" {
     error_message = "Without a CMK the topic must not use aws/sns, which CloudWatch alarms cannot publish to."
   }
 }
+
+run "budget" {
+  module {
+    source = "./modules/aws"
+  }
+
+  variables {
+    budget     = { monthly_amount = 750.5, thresholds = [50, 90] }
+    monitoring = { alert_emails = ["finance@example.com"] }
+  }
+
+  assert {
+    condition     = aws_budgets_budget.this[0].limit_amount == "750.5" && aws_budgets_budget.this[0].time_unit == "MONTHLY"
+    error_message = "Budget amount/period wrong."
+  }
+  assert {
+    condition     = tolist(one(aws_budgets_budget.this[0].cost_filter).values) == tolist(["user:deployment$acme-test"])
+    error_message = "Budget must be filtered to this deployment's tag."
+  }
+  assert {
+    condition     = length(aws_budgets_budget.this[0].notification) == 3 && contains([for n in aws_budgets_budget.this[0].notification : n.notification_type], "FORECASTED")
+    error_message = "Expected one alert per threshold plus a forecast alert."
+  }
+  assert {
+    condition     = output.budget.amount == 750.5 && output.budget.currency == "USD"
+    error_message = "Budget output wrong."
+  }
+}
+
+run "no_budget_by_default" {
+  command = plan
+  module {
+    source = "./modules/aws"
+  }
+
+  assert {
+    condition     = length(aws_budgets_budget.this) == 0 && output.budget == null
+    error_message = "Budgets are opt-in."
+  }
+}
