@@ -20,6 +20,7 @@ output "tags" {
       "managed-by"  = "terraform"
       "environment" = local.environment
       "workload"    = var.name
+      "deployment"  = "${var.name}-${local.environment}"
     },
     var.tags,
   )
@@ -103,6 +104,11 @@ output "security" {
 output "monitoring" {
   description = "Monitoring settings."
   value       = var.monitoring
+}
+
+output "budget" {
+  description = "Budget settings."
+  value       = var.budget
 }
 
 output "deletion_protection" {

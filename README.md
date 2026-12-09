@@ -24,6 +24,7 @@ Terraform CLI workspaces, HCP Terraform workspaces and CI/CD pipelines.
 | **Containers** | ECS Fargate + ALB (WAF, access logs, HTTPS with your certificate), CPU autoscaling | Container Apps | Cloud Run with Direct VPC egress |
 | **Functions** | Lambda in the VPC + function URL | Function App (Flex Consumption) + Application Insights | Cloud Functions 2nd gen |
 | **Security** | KMS key (rotation), VPC flow logs | Key Vault (RBAC, purge protection) | Cloud KMS (rotation), subnet flow logs |
+| **Cost** | AWS Budgets | Consumption budget on the resource group | Cloud Billing budget |
 | **Monitoring** | CloudWatch alarms → SNS email | Log Analytics + metric alerts → action group email | Cloud Monitoring alert policies → email |
 
 Everything beyond the network is **opt-in**: nothing is created unless you set it.
@@ -177,7 +178,7 @@ Create each workspace once with `terraform workspace new <env>` before the pipel
 | `network_cidr` | `string` | `"10.0.0.0/16"` | IPv4 CIDR for the VPC or VNet. |
 | `subnets` | `map(object({ cidr = string, public = optional(bool, false) }))` | `null` | When null, `public-a` (`.0`), `public-b` (`.1`), `private-a` (`.10`) and `private-b` (`.11`) `/24`s are derived from `network_cidr`. Two of each tier gives AWS the two availability zones that EKS, RDS and load balancers need. |
 | `create_storage_bucket` | `bool` | `true` | Create the bucket or storage account. |
-| `tags` | `map(string)` | `{}` | Merged over `managed-by`, `environment` and `workload`. Converted to valid labels on GCP. |
+| `tags` | `map(string)` | `{}` | Merged over `managed-by`, `environment`, `workload` and `deployment` (`<name>-<environment>`). Converted to valid labels on GCP. |
 | `enable_nat_gateway` | `bool` | `true` | Give private subnets outbound internet access through NAT with a static IP. |
 | `ingress_rules` | `list(object({ name, protocol = "tcp", from_port, to_port = null, source_cidrs }))` | `[]` | Inbound rules for servers. `protocol` is `tcp` or `udp`. Traffic inside the network is always allowed. |
 | `servers` | `map(object({ subnet = first private, size = "small", image = null, disk_size_gb = 30, public_ip = false, user_data = null }))` | `{}` | VMs keyed by name. `user_data` is cloud-init on every cloud. `image`: AMI ID on AWS, `publisher:offer:sku:version` on Azure, image path or family on GCP. |
@@ -189,6 +190,7 @@ Create each workspace once with `terraform workspace new <env>` before the pipel
 | `functions` | `map(object({ source_dir, runtime = "python3.12", entry_point = "handler", memory_mb = 512, timeout_seconds = 60, public = false, env = {} }))` | `{}` | Runtimes: `python3.11`, `python3.12`, `nodejs20`, `nodejs22`. AWS and GCP call `main.py` / `index.js` → `entry_point`; Azure uses its own programming model (`function_app.py`). |
 | `security` | `object({ customer_managed_keys = true, flow_logs = true })` | `{}` | Customer-managed encryption keys (KMS / Cloud KMS) for storage, logs, alerts, databases and Kubernetes secrets, plus network flow logs (AWS and GCP). |
 | `monitoring` | `object({ alert_emails = [], log_retention_days = 30, cpu_alert_threshold = 80 })` | `{}` | CPU, health and error alerts for every service, sent to these addresses. Retention: 30, 60, 90, 180 or 365. |
+| `budget` | `object({ monthly_amount = null, currency = "USD", thresholds = [50, 80, 100] })` | `{}` | Monthly cost budget for this deployment, filtered by the `deployment` tag. Emails `monitoring.alert_emails` when actual spend crosses each threshold and when forecasted spend reaches 100%. |
 | `deletion_protection` | `bool` | `true` | Blocks deletion of databases, clusters, load balancers and Cloud Run services. Set `false` for throwaway environments. |
 
 ### Cloud-specific
@@ -203,10 +205,11 @@ Create each workspace once with `terraform workspace new <env>` before the pipel
 | azure | `storage_replication_type` | `"LRS"` | `LRS`, `ZRS`, `GRS`, `RAGRS`, `GZRS` or `RAGZRS`. |
 | gcp | `project_id` | required | GCP project. |
 | gcp | `storage_class` | `"STANDARD"` | GCS storage class. |
+| gcp | `billing_account` | `null` | Billing account ID. Required when `budget.monthly_amount` is set. |
 
 The root module has the shared inputs plus `cloud`, `storage_force_destroy`, and the
 objects `aws = { availability_zones, certificate_arn, enable_waf }`, `azure = { resource_group_name, storage_replication_type }`
-and `gcp = { project_id, storage_class }`.
+and `gcp = { project_id, storage_class, billing_account }`.
 
 ## Outputs
 
@@ -222,6 +225,7 @@ and `gcp = { project_id, storage_class }`.
 | `databases` | Map of key to `{ engine, endpoint, port, database, username, credentials_secret }`. The secret is an ARN, Key Vault secret ID or Secret Manager ID. |
 | `containers` | Map of key to `{ url }`. `url` is null for private services. |
 | `functions` | Map of key to `{ name, url }`. |
+| `budget` | `{ id, amount, currency }`, or null when no budget is set. |
 | `kms_key_id` | Customer-managed key (AWS and GCP). Null on Azure or when disabled. |
 | `environment`, `name_prefix`, `region`, `tags` | The values the module resolved and applied. |
 | `security_group_id` (aws) | Security group attached to servers. |
@@ -249,6 +253,12 @@ and `gcp = { project_id, storage_class }`.
   `container`, `sqladmin`, `servicenetworking`, `run`, `cloudfunctions`,
   `cloudbuild`, `artifactregistry`, `secretmanager`, `cloudkms` and `monitoring`
   APIs for the services you use.
+- **Budgets.** On AWS, activate `deployment` as a cost allocation tag (Billing →
+  Cost allocation tags) or the budget can't filter on it; tags take up to 24 hours to
+  appear. On GCP, enable `billingbudgets.googleapis.com` and grant the deploying
+  identity *Billing Account Costs Manager*; `budget.currency` must match the billing
+  account. Azure budgets use the billing account's currency and also notify the
+  resource group's Owners.
 - **Alert emails.** AWS and Azure send a confirmation email to each address. Alerts
   only arrive after it's confirmed.
 - **Azure security settings.** Azure data uses Microsoft-managed keys, and

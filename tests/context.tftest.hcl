@@ -32,6 +32,7 @@ run "explicit_environment_and_tags" {
       "managed-by"  = "terraform"
       "environment" = "staging"
       "workload"    = "acme"
+      "deployment"  = "acme-staging"
       "owner"       = "platform"
     }
     error_message = "Tags not merged correctly."
@@ -231,4 +232,17 @@ run "rejects_bad_retention" {
   }
 
   expect_failures = [var.monitoring]
+}
+
+run "rejects_bad_budget" {
+  command = plan
+  module {
+    source = "./modules/context"
+  }
+
+  variables {
+    budget = { monthly_amount = 500, thresholds = [25, 50, 75, 90, 100] }
+  }
+
+  expect_failures = [var.budget]
 }

@@ -287,3 +287,23 @@ variable "deletion_protection" {
   type        = bool
   default     = true
 }
+
+variable "budget" {
+  description = "Monthly cost budget for this deployment: { monthly_amount (null = no budget), currency, thresholds (% of the amount, max 4) }. Alerts go to monitoring.alert_emails for actual spend at each threshold and for forecasted spend reaching 100%."
+  type = object({
+    monthly_amount = optional(number)
+    currency       = optional(string, "USD")
+    thresholds     = optional(list(number), [50, 80, 100])
+  })
+  default = {}
+
+  validation {
+    condition = (
+      (var.budget.monthly_amount == null || coalesce(var.budget.monthly_amount, 1) > 0) &&
+      can(regex("^[A-Z]{3}$", var.budget.currency)) &&
+      length(var.budget.thresholds) >= 1 && length(var.budget.thresholds) <= 4 &&
+      alltrue([for t in var.budget.thresholds : t > 0 && t <= 1000])
+    )
+    error_message = "budget: monthly_amount must be positive, currency a 3-letter ISO code, and 1-4 thresholds between 1 and 1000 (%)."
+  }
+}

@@ -135,3 +135,12 @@ output "log_analytics_workspace_id" {
   description = "Log Analytics workspace receiving logs and metrics."
   value       = azurerm_log_analytics_workspace.this.id
 }
+
+output "budget" {
+  description = "Monthly budget: { id, amount, currency } (null when budget.monthly_amount is not set)."
+  value = local.budget_enabled ? {
+    id       = azurerm_consumption_budget_resource_group.this[0].id
+    amount   = local.budget.monthly_amount
+    currency = null # billing account currency
+  } : null
+}
