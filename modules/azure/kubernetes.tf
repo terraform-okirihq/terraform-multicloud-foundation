@@ -59,7 +59,9 @@ resource "azurerm_kubernetes_cluster" "this" {
     os_disk_size_gb             = local.kubernetes.node_disk_gb
     max_pods                    = 110
     temporary_name_for_rotation = "systemtmp"
-    tags                        = local.tags
+    # With user pools present, keep application pods off the system pool.
+    only_critical_addons_enabled = length(local.kubernetes.node_pools) > 0
+    tags                         = local.tags
 
     upgrade_settings {
       max_surge = "10%"
@@ -121,4 +123,54 @@ resource "azurerm_role_assignment" "aks_deployer_admin" {
   scope                = azurerm_kubernetes_cluster.this[0].id
   role_definition_name = "Azure Kubernetes Service RBAC Cluster Admin"
   principal_id         = data.azurerm_client_config.current.object_id
+}
+
+# --- Additional node pools (spot / GPU) --------------------------------------
+
+locals {
+  gpu_vm_sizes = {
+    small  = "Standard_NC4as_T4_v3"
+    medium = "Standard_NC8as_T4_v3"
+    large  = "Standard_NC16as_T4_v3"
+  }
+
+  node_pools = local.k8s_enabled ? local.kubernetes.node_pools : {}
+
+  # AKS adds these to spot pools itself; declaring them avoids perpetual drift.
+  spot_taint = "kubernetes.azure.com/scalesetpriority=spot:NoSchedule"
+  spot_label = { "kubernetes.azure.com/scalesetpriority" = "spot" }
+  gpu_taint  = "nvidia.com/gpu=present:NoSchedule"
+}
+
+resource "azurerm_kubernetes_cluster_node_pool" "pools" {
+  for_each = local.node_pools
+
+  name                  = each.key
+  kubernetes_cluster_id = azurerm_kubernetes_cluster.this[0].id
+  mode                  = "User"
+  vm_size               = lookup(each.value.gpu ? local.gpu_vm_sizes : local.node_vm_sizes, each.value.size, each.value.size)
+  vnet_subnet_id        = azurerm_subnet.this[local.aks_subnet].id
+  auto_scaling_enabled  = true
+  min_count             = each.value.min
+  max_count             = each.value.max
+  os_disk_size_gb       = each.value.disk_gb
+  max_pods              = 110
+  priority              = each.value.spot ? "Spot" : "Regular"
+  eviction_policy       = each.value.spot ? "Delete" : null
+  spot_max_price        = each.value.spot ? -1 : null # pay up to the on-demand price
+  node_labels           = merge(each.value.labels, each.value.spot ? local.spot_label : {})
+  node_taints = concat(
+    each.value.taints,
+    each.value.spot ? [local.spot_taint] : [],
+    each.value.gpu ? [local.gpu_taint] : [],
+  )
+  tags = local.tags
+
+  # Surge upgrades are not supported on spot pools.
+  dynamic "upgrade_settings" {
+    for_each = each.value.spot ? [] : [1]
+    content {
+      max_surge = "10%"
+    }
+  }
 }

@@ -19,6 +19,7 @@ module "context" {
   monitoring          = var.monitoring
   deletion_protection = var.deletion_protection
   budget              = var.budget
+  container_registry  = var.container_registry
 }
 
 locals {
@@ -35,6 +36,7 @@ locals {
   monitoring          = module.context.monitoring
   deletion_protection = module.context.deletion_protection
   budget              = module.context.budget
+  container_registry  = module.context.container_registry
 
   default_subnet = module.context.default_subnet
 

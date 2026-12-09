@@ -15,6 +15,8 @@ locals {
     databases           = one(concat(module.aws[*].databases, module.azure[*].databases, module.gcp[*].databases))
     containers          = one(concat(module.aws[*].containers, module.azure[*].containers, module.gcp[*].containers))
     functions           = one(concat(module.aws[*].functions, module.azure[*].functions, module.gcp[*].functions))
+    container_registry  = one(concat(module.aws[*].container_registry, module.azure[*].container_registry, module.gcp[*].container_registry))
+    nat_public_ips      = one(concat(module.aws[*].nat_public_ips, module.azure[*].nat_public_ips, module.gcp[*].nat_public_ips))
     budget              = one(concat(module.aws[*].budget, module.azure[*].budget, module.gcp[*].budget))
     kms_key_id          = one(concat(module.aws[*].kms_key_id, module.azure[*].kms_key_id, module.gcp[*].kms_key_id))
     tags                = one(concat(module.aws[*].tags, module.azure[*].tags, module.gcp[*].tags))
@@ -99,6 +101,16 @@ output "containers" {
 output "functions" {
   description = "Map of function key => { name, url }."
   value       = local.selected.functions
+}
+
+output "container_registry" {
+  description = "Registry: { url, repositories } (null when disabled)."
+  value       = local.selected.container_registry
+}
+
+output "nat_public_ips" {
+  description = "Static egress IPs of all NAT gateways."
+  value       = local.selected.nat_public_ips
 }
 
 output "budget" {

@@ -30,5 +30,17 @@ locals {
 
   kubernetes = merge(var.kubernetes, {
     subnets = coalesce(var.kubernetes.subnets, length(local.private_subnet_keys) > 0 ? local.private_subnet_keys : sort(keys(local.subnets)))
+    node_pools = {
+      for k, p in var.kubernetes.node_pools : k => merge(p, {
+        # "key=value:Effect" -> { key, value, effect }
+        taint_objects = [
+          for t in p.taints : {
+            key    = split("=", split(":", t)[0])[0]
+            value  = try(split("=", split(":", t)[0])[1], "")
+            effect = split(":", t)[1]
+          }
+        ]
+      })
+    }
   })
 }

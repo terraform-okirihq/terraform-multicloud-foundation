@@ -103,6 +103,16 @@ variable "kubernetes" {
     authorized_cidrs = optional(list(string), ["0.0.0.0/0"])
     pod_cidr         = optional(string, "100.64.0.0/16")
     service_cidr     = optional(string, "172.20.0.0/16")
+    node_pools = optional(map(object({
+      size    = optional(string, "medium")
+      min     = optional(number, 0)
+      max     = optional(number, 3)
+      spot    = optional(bool, false)
+      gpu     = optional(bool, false)
+      disk_gb = optional(number, 100)
+      labels  = optional(map(string), {})
+      taints  = optional(list(string), [])
+    })), {})
   })
   default = {}
 }
@@ -177,6 +187,17 @@ variable "budget" {
   default = {}
 }
 
+variable "container_registry" {
+  description = "Private container registry (ECR / ACR / Artifact Registry): { enabled, repositories (AWS creates one ECR repository each), immutable_tags, retention_count }. Workloads created by this module get pull access."
+  type = object({
+    enabled         = optional(bool, false)
+    repositories    = optional(list(string), ["app"])
+    immutable_tags  = optional(bool, true)
+    retention_count = optional(number, 30)
+  })
+  default = {}
+}
+
 variable "deletion_protection" {
   description = "Protect stateful resources (databases, clusters, Cloud Run) from deletion."
   type        = bool
@@ -203,6 +224,12 @@ variable "enable_waf" {
   description = "Protect public container load balancers with AWS WAF managed rules (common, known bad inputs, IP reputation)."
   type        = bool
   default     = true
+}
+
+variable "nat_per_az" {
+  description = "One NAT gateway per availability zone (each private subnet egresses in its own AZ), instead of a single shared NAT gateway. Survives an AZ outage; costs one NAT gateway per AZ."
+  type        = bool
+  default     = false
 }
 
 variable "availability_zones" {

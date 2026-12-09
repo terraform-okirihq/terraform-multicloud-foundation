@@ -73,7 +73,7 @@ resource "google_storage_bucket" "this" {
   }
 
   dynamic "encryption" {
-    for_each = local.kms_key_id != null ? [1] : []
+    for_each = local.security.customer_managed_keys ? [1] : []
     content {
       default_kms_key_name = local.kms_key_id
     }

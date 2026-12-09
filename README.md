@@ -21,6 +21,7 @@ Terraform CLI workspaces, HCP Terraform workspaces and CI/CD pipelines.
 | Storage | S3 bucket: versioned, SSE, public access blocked | Storage account (TLS 1.2, no public blobs, versioning) + private `data` container | GCS bucket: versioned, uniform access, public access prevention |
 | **Kubernetes** | EKS (API auth, secrets encryption, control-plane logs) + managed node group | AKS (Entra ID RBAC, Cilium overlay, workload identity, Container Insights) | GKE regional, private nodes, Dataplane V2, workload identity |
 | **Databases** | RDS PostgreSQL/MySQL, encrypted, Performance Insights, password in Secrets Manager | Flexible Server via private endpoint, password in Key Vault | Cloud SQL on private IP, TLS only, pgAudit, password in Secret Manager |
+| **Registry** | ECR (KMS, scan on push, lifecycle) | Azure Container Registry, AcrPull for workloads | Artifact Registry (CMEK, cleanup policies) |
 | **Containers** | ECS Fargate + ALB (WAF, access logs, HTTPS with your certificate), CPU autoscaling | Container Apps | Cloud Run with Direct VPC egress |
 | **Functions** | Lambda in the VPC + function URL | Function App (Flex Consumption) + Application Insights | Cloud Functions 2nd gen |
 | **Security** | KMS key (rotation), VPC flow logs | Key Vault (RBAC, purge protection) | Cloud KMS (rotation), subnet flow logs |
@@ -184,12 +185,14 @@ Create each workspace once with `terraform workspace new <env>` before the pipel
 | `servers` | `map(object({ subnet = first private, size = "small", image = null, disk_size_gb = 30, public_ip = false, user_data = null }))` | `{}` | VMs keyed by name. `user_data` is cloud-init on every cloud. `image`: AMI ID on AWS, `publisher:offer:sku:version` on Azure, image path or family on GCP. |
 | `admin_username` | `string` | `"cloudadmin"` | Admin user on servers. Reserved names like `admin` and `root` are rejected. |
 | `ssh_public_key` | `string` | `null` | OpenSSH public key for `admin_username`. **Required for servers on Azure.** On AWS you can leave it unset and connect through SSM Session Manager. |
-| `kubernetes` | `object({ enabled = false, version = null, subnets = private subnets, node_size = "medium", node_min = 1, node_max = 3, node_disk_gb = 50, public_endpoint = true, authorized_cidrs = ["0.0.0.0/0"], pod_cidr = "100.64.0.0/16", service_cidr = "172.20.0.0/16" })` | `{}` | Managed Kubernetes cluster with one autoscaling node pool. `pod_cidr` and `service_cidr` must not overlap `network_cidr`. |
+| `kubernetes` | `object({ enabled = false, version = null, subnets = private subnets, node_size = "medium", node_min = 1, node_max = 3, node_disk_gb = 50, public_endpoint = true, authorized_cidrs = ["0.0.0.0/0"], pod_cidr = "100.64.0.0/16", service_cidr = "172.20.0.0/16", node_pools = {} })` | `{}` | Managed Kubernetes cluster with an autoscaling system node pool. `pod_cidr` and `service_cidr` must not overlap `network_cidr`. |
+| `kubernetes.node_pools` | `map(object({ size = "medium", min = 0, max = 3, spot = false, gpu = false, disk_gb = 100, labels = {}, taints = [] }))` | `{}` | Extra node pools that scale from zero. `spot` uses interruptible capacity. `gpu` uses NVIDIA GPU nodes: g5 on AWS, NCas T4 v3 on Azure, G2 with L4 on GCP, with drivers and the `nvidia.com/gpu` taint. Taints use `key=value:NoSchedule`. Keys: 1-12 lowercase letters or digits. |
 | `databases` | `map(object({ engine = "postgres", version = 16 / 8.0, size = "small", storage_gb = 32, high_availability = false, backup_retention_days = 7 }))` | `{}` | PostgreSQL or MySQL, private networking only, with an admin password generated and stored in the cloud's secret store. |
 | `containers` | `map(object({ image, port = 80, size = "small", min_replicas = 1, max_replicas = 3, public = true, env = {} }))` | `{}` | HTTP container services. `public = false` keeps them reachable only from inside the network. |
 | `functions` | `map(object({ source_dir, runtime = "python3.12", entry_point = "handler", memory_mb = 512, timeout_seconds = 60, public = false, env = {} }))` | `{}` | Runtimes: `python3.11`, `python3.12`, `nodejs20`, `nodejs22`. AWS and GCP call `main.py` / `index.js` → `entry_point`; Azure uses its own programming model (`function_app.py`). |
 | `security` | `object({ customer_managed_keys = true, flow_logs = true })` | `{}` | Customer-managed encryption keys (KMS / Cloud KMS) for storage, logs, alerts, databases and Kubernetes secrets, plus network flow logs (AWS and GCP). |
 | `monitoring` | `object({ alert_emails = [], log_retention_days = 30, cpu_alert_threshold = 80 })` | `{}` | CPU, health and error alerts for every service, sent to these addresses. Retention: 30, 60, 90, 180 or 365. |
+| `container_registry` | `object({ enabled = false, repositories = ["app"], immutable_tags = true, retention_count = 30 })` | `{}` | Private registry: ECR (one repository per name), ACR or Artifact Registry. Encrypted with the module key where supported. The module's Kubernetes nodes, containers and functions can pull from it. |
 | `budget` | `object({ monthly_amount = null, currency = "USD", thresholds = [50, 80, 100] })` | `{}` | Monthly cost budget for this deployment, filtered by the `deployment` tag. Emails `monitoring.alert_emails` when actual spend crosses each threshold and when forecasted spend reaches 100%. |
 | `deletion_protection` | `bool` | `true` | Blocks deletion of databases, clusters, load balancers and Cloud Run services. Set `false` for throwaway environments. |
 
@@ -200,6 +203,7 @@ Create each workspace once with `terraform workspace new <env>` before the pipel
 | aws | `availability_zones` | all AZs in the region | AZs that subnets are spread across, round-robin. |
 | aws | `certificate_arn` | `null` | ACM certificate for public container load balancers. When set, they serve HTTPS (TLS 1.2+) and redirect HTTP to HTTPS. |
 | aws | `enable_waf` | `true` | Protect public container load balancers with AWS WAF managed rules. |
+| aws | `nat_per_az` | `false` | One NAT gateway per availability zone instead of one shared gateway. Private subnets keep internet access if a zone fails; costs one NAT gateway per AZ. |
 | aws, gcp | `storage_force_destroy` | `false` | Allow destroying a bucket that still holds objects. |
 | azure | `resource_group_name` | `null` | Existing resource group to use. When null, `rg-<name>-<env>` is created. |
 | azure | `storage_replication_type` | `"LRS"` | `LRS`, `ZRS`, `GRS`, `RAGRS`, `GZRS` or `RAGZRS`. |
@@ -208,7 +212,7 @@ Create each workspace once with `terraform workspace new <env>` before the pipel
 | gcp | `billing_account` | `null` | Billing account ID. Required when `budget.monthly_amount` is set. |
 
 The root module has the shared inputs plus `cloud`, `storage_force_destroy`, and the
-objects `aws = { availability_zones, certificate_arn, enable_waf }`, `azure = { resource_group_name, storage_replication_type }`
+objects `aws = { availability_zones, certificate_arn, enable_waf, nat_per_az }`, `azure = { resource_group_name, storage_replication_type }`
 and `gcp = { project_id, storage_class, billing_account }`.
 
 ## Outputs
@@ -220,11 +224,12 @@ and `gcp = { project_id, storage_class, billing_account }`.
 | `storage_bucket_name` | Bucket name (Azure: storage account name). Null when no bucket is created. |
 | `storage_bucket_url` | `s3://`, `gs://` or `https://<account>.blob.core.windows.net/data`. |
 | `servers` | Map of server key to `{ id, private_ip, public_ip }`. `public_ip` is null for private servers. |
-| `nat_public_ip` | Static egress IP of the NAT, for allowlisting. Null when NAT is disabled. |
+| `nat_public_ip` / `nat_public_ips` | Static egress IP(s) of the NAT, for allowlisting. More than one with `aws.nat_per_az`. |
 | `kubernetes` | `{ name, id, endpoint, version, kubeconfig_command }`, or null. Run `kubeconfig_command` to use `kubectl`. |
 | `databases` | Map of key to `{ engine, endpoint, port, database, username, credentials_secret }`. The secret is an ARN, Key Vault secret ID or Secret Manager ID. |
 | `containers` | Map of key to `{ url }`. `url` is null for private services. |
 | `functions` | Map of key to `{ name, url }`. |
+| `container_registry` | `{ url, repositories }`, or null. Push images as `<url>/<repository>:<tag>`. |
 | `budget` | `{ id, amount, currency }`, or null when no budget is set. |
 | `kms_key_id` | Customer-managed key (AWS and GCP). Null on Azure or when disabled. |
 | `environment`, `name_prefix`, `region`, `tags` | The values the module resolved and applied. |
@@ -243,8 +248,12 @@ and `gcp = { project_id, storage_class, billing_account }`.
 - **AMI updates.** AWS servers ignore AMI changes after creation, so a new Ubuntu
   release never replaces a running server. Recreate a server deliberately with
   `terraform apply -replace`.
-- **NAT cost and availability.** Each cloud gets a single NAT gateway. That's cheaper,
-  but zone-redundant only on GCP, where Cloud NAT is regional.
+- **NAT cost and availability.** By default each cloud gets a single NAT gateway.
+  GCP Cloud NAT is regional. On AWS, set `aws.nat_per_az = true` for one NAT gateway
+  per zone. Azure NAT gateways are not zone-redundant.
+- **GPU and spot node pools.** GPU quotas are often zero by default; request quota
+  first. GCP L4 GPUs are not available in every zone. Spot nodes can be reclaimed at
+  any time, so use them for interruptible work.
 - **GCP IAM.** The deploying identity needs permission to create service accounts and
   grant project IAM roles, because each server gets a log and metric writer service account.
 - **Permissions to deploy.** On Azure, the identity running Terraform needs

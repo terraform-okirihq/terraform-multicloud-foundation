@@ -94,7 +94,7 @@ resource "aws_eks_cluster" "this" {
   }
 
   dynamic "encryption_config" {
-    for_each = local.kms_key_arn != null ? [1] : []
+    for_each = local.security.customer_managed_keys ? [1] : []
     content {
       resources = ["secrets"]
       provider {
@@ -141,6 +141,71 @@ resource "aws_eks_node_group" "default" {
 
   lifecycle {
     # The cluster autoscaler owns the desired size after creation.
+    ignore_changes = [scaling_config[0].desired_size]
+  }
+
+  depends_on = [aws_iam_role_policy_attachment.eks_nodes, aws_route.private_nat]
+}
+
+# --- Additional node pools (spot / GPU) --------------------------------------
+
+locals {
+  gpu_instance_types = {
+    small  = "g5.xlarge"
+    medium = "g5.2xlarge"
+    large  = "g5.4xlarge"
+  }
+
+  node_pools = local.k8s_enabled ? local.kubernetes.node_pools : {}
+
+  taint_effects = {
+    NoSchedule       = "NO_SCHEDULE"
+    PreferNoSchedule = "PREFER_NO_SCHEDULE"
+    NoExecute        = "NO_EXECUTE"
+  }
+}
+
+resource "aws_eks_node_group" "pools" {
+  for_each = local.node_pools
+
+  region          = var.region
+  cluster_name    = aws_eks_cluster.this[0].name
+  node_group_name = each.key
+  node_role_arn   = aws_iam_role.eks_nodes[0].arn
+  subnet_ids      = local.k8s_node_subnet_ids
+  instance_types  = [lookup(each.value.gpu ? local.gpu_instance_types : local.node_instance_types, each.value.size, each.value.size)]
+  capacity_type   = each.value.spot ? "SPOT" : "ON_DEMAND"
+  ami_type        = each.value.gpu ? "AL2023_x86_64_NVIDIA" : "AL2023_x86_64_STANDARD"
+  disk_size       = each.value.disk_gb
+  labels          = each.value.labels
+
+  scaling_config {
+    min_size     = each.value.min
+    max_size     = each.value.max
+    desired_size = each.value.min
+  }
+
+  update_config {
+    max_unavailable = 1
+  }
+
+  # GPU nodes only run pods that tolerate the GPU taint.
+  dynamic "taint" {
+    for_each = each.value.gpu ? concat(each.value.taint_objects, [{ key = "nvidia.com/gpu", value = "present", effect = "NoSchedule" }]) : each.value.taint_objects
+    content {
+      key    = taint.value.key
+      value  = taint.value.value
+      effect = local.taint_effects[taint.value.effect]
+    }
+  }
+
+  tags = merge(local.tags, {
+    # Lets the cluster autoscaler scale this group up from zero.
+    "k8s.io/cluster-autoscaler/enabled"              = "true"
+    "k8s.io/cluster-autoscaler/${local.name_prefix}" = "owned"
+  })
+
+  lifecycle {
     ignore_changes = [scaling_config[0].desired_size]
   }
 

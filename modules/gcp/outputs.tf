@@ -61,6 +61,11 @@ output "servers" {
   }
 }
 
+output "nat_public_ips" {
+  description = "Static egress IPs of Cloud NAT."
+  value       = google_compute_address.nat[*].address
+}
+
 output "nat_public_ip" {
   description = "Static egress IP of Cloud NAT (null when NAT is disabled)."
   value       = one(google_compute_address.nat[*].address)
@@ -121,5 +126,13 @@ output "budget" {
     id       = google_billing_budget.this[0].id
     amount   = local.budget.monthly_amount
     currency = local.budget.currency
+  } : null
+}
+
+output "container_registry" {
+  description = "Registry: { url, repositories } (null when disabled). Push images as <url>/<repository>:<tag>."
+  value = local.registry_enabled ? {
+    url          = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.this[0].repository_id}"
+    repositories = { for r in local.container_registry.repositories : r => "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.this[0].repository_id}/${r}" }
   } : null
 }
