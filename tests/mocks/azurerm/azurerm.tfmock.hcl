@@ -126,3 +126,16 @@ mock_data "azurerm_client_config" {
     subscription_id = "00000000-0000-0000-0000-000000000003"
   }
 }
+
+mock_resource "azurerm_container_registry" {
+  defaults = {
+    id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.ContainerRegistry/registries/cr"
+    login_server = "crmock.azurecr.io"
+  }
+}
+
+mock_resource "azurerm_container_app" {
+  defaults = {
+    identity = { principal_id = "00000000-0000-0000-0000-000000000006" }
+  }
+}

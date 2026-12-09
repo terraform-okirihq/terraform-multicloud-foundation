@@ -246,3 +246,32 @@ run "rejects_bad_budget" {
 
   expect_failures = [var.budget]
 }
+
+run "parses_node_pool_taints" {
+  command = plan
+  module {
+    source = "./modules/context"
+  }
+
+  variables {
+    kubernetes = { enabled = true, node_pools = { ml = { taints = ["team=ml:NoSchedule", "dedicated:NoExecute"] } } }
+  }
+
+  assert {
+    condition     = output.kubernetes.node_pools["ml"].taint_objects[0].value == "ml" && output.kubernetes.node_pools["ml"].taint_objects[1].key == "dedicated" && output.kubernetes.node_pools["ml"].taint_objects[1].value == ""
+    error_message = "Taints must parse into key/value/effect."
+  }
+}
+
+run "rejects_bad_node_pool" {
+  command = plan
+  module {
+    source = "./modules/context"
+  }
+
+  variables {
+    kubernetes = { enabled = true, node_pools = { "Batch-Pool" = { taints = ["bad"] } } }
+  }
+
+  expect_failures = [var.kubernetes]
+}

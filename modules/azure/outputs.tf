@@ -67,6 +67,11 @@ output "servers" {
   }
 }
 
+output "nat_public_ips" {
+  description = "Static egress IPs of the NAT gateway."
+  value       = azurerm_public_ip.nat[*].ip_address
+}
+
 output "nat_public_ip" {
   description = "Static egress IP of the NAT gateway (null when NAT is disabled)."
   value       = one(azurerm_public_ip.nat[*].ip_address)
@@ -142,5 +147,13 @@ output "budget" {
     id       = azurerm_consumption_budget_resource_group.this[0].id
     amount   = local.budget.monthly_amount
     currency = null # billing account currency
+  } : null
+}
+
+output "container_registry" {
+  description = "Registry: { url, repositories } (null when disabled). Push images as <url>/<repository>:<tag>."
+  value = local.registry_enabled ? {
+    url          = azurerm_container_registry.this[0].login_server
+    repositories = { for r in local.container_registry.repositories : r => "${azurerm_container_registry.this[0].login_server}/${r}" }
   } : null
 }

@@ -86,7 +86,7 @@ resource "google_container_cluster" "this" {
   }
 
   dynamic "database_encryption" {
-    for_each = local.kms_key_id != null ? [1] : []
+    for_each = local.security.customer_managed_keys ? [1] : []
     content {
       state    = "ENCRYPTED"
       key_name = local.kms_key_id
@@ -133,6 +133,86 @@ resource "google_container_node_pool" "default" {
     service_account = google_service_account.gke_nodes[0].email
     oauth_scopes    = ["https://www.googleapis.com/auth/cloud-platform"]
     labels          = local.labels
+
+    shielded_instance_config {
+      enable_secure_boot          = true
+      enable_integrity_monitoring = true
+    }
+
+    workload_metadata_config {
+      mode = "GKE_METADATA"
+    }
+  }
+}
+
+# --- Additional node pools (spot / GPU) --------------------------------------
+# GPU pools use G2 machines with NVIDIA L4 GPUs; GKE installs the driver and
+# adds the nvidia.com/gpu taint itself. L4 GPUs are not available in every
+# zone of every region.
+
+locals {
+  gpu_machine_types = {
+    small  = { machine = "g2-standard-4", gpus = 1 }
+    medium = { machine = "g2-standard-8", gpus = 1 }
+    large  = { machine = "g2-standard-24", gpus = 2 }
+  }
+
+  node_pools = local.k8s_enabled ? local.kubernetes.node_pools : {}
+
+  gke_taint_effects = {
+    NoSchedule       = "NO_SCHEDULE"
+    PreferNoSchedule = "PREFER_NO_SCHEDULE"
+    NoExecute        = "NO_EXECUTE"
+  }
+}
+
+resource "google_container_node_pool" "pools" {
+  for_each = local.node_pools
+
+  project  = var.project_id
+  name     = each.key
+  cluster  = google_container_cluster.this[0].id
+  location = var.region
+
+  autoscaling {
+    total_min_node_count = each.value.min
+    total_max_node_count = each.value.max
+    location_policy      = each.value.spot ? "ANY" : "BALANCED"
+  }
+
+  management {
+    auto_repair  = true
+    auto_upgrade = true
+  }
+
+  node_config {
+    machine_type    = each.value.gpu ? lookup(local.gpu_machine_types, each.value.size, { machine = each.value.size, gpus = 1 }).machine : lookup(local.node_machine_types, each.value.size, each.value.size)
+    spot            = each.value.spot
+    disk_size_gb    = each.value.disk_gb
+    disk_type       = "pd-balanced"
+    service_account = google_service_account.gke_nodes[0].email
+    oauth_scopes    = ["https://www.googleapis.com/auth/cloud-platform"]
+    labels          = merge(local.labels, each.value.labels)
+
+    dynamic "taint" {
+      for_each = each.value.taint_objects
+      content {
+        key    = taint.value.key
+        value  = taint.value.value
+        effect = local.gke_taint_effects[taint.value.effect]
+      }
+    }
+
+    dynamic "guest_accelerator" {
+      for_each = each.value.gpu ? [lookup(local.gpu_machine_types, each.value.size, { machine = each.value.size, gpus = 1 }).gpus] : []
+      content {
+        type  = "nvidia-l4"
+        count = guest_accelerator.value
+        gpu_driver_installation_config {
+          gpu_driver_version = "LATEST"
+        }
+      }
+    }
 
     shielded_instance_config {
       enable_secure_boot          = true

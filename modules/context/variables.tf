@@ -153,6 +153,16 @@ variable "kubernetes" {
     authorized_cidrs = optional(list(string), ["0.0.0.0/0"])
     pod_cidr         = optional(string, "100.64.0.0/16")
     service_cidr     = optional(string, "172.20.0.0/16")
+    node_pools = optional(map(object({
+      size    = optional(string, "medium")
+      min     = optional(number, 0)
+      max     = optional(number, 3)
+      spot    = optional(bool, false)
+      gpu     = optional(bool, false)
+      disk_gb = optional(number, 100)
+      labels  = optional(map(string), {})
+      taints  = optional(list(string), [])
+    })), {})
   })
   default = {}
 
@@ -175,6 +185,16 @@ variable "kubernetes" {
       contains(var.subnets != null ? keys(var.subnets) : ["public-a", "public-b", "private-a", "private-b"], s)
     ])
     error_message = "kubernetes.subnets must be keys of var.subnets."
+  }
+
+  validation {
+    condition = alltrue([
+      for k, p in var.kubernetes.node_pools :
+      can(regex("^[a-z][a-z0-9]{0,11}$", k)) &&
+      p.min >= 0 && p.max >= max(p.min, 1) && p.max <= 100 && p.disk_gb >= 30 &&
+      alltrue([for t in p.taints : can(regex("^[^=:]+(=[^:]*)?:(NoSchedule|PreferNoSchedule|NoExecute)$", t))])
+    ])
+    error_message = "kubernetes.node_pools: keys of 1-12 lowercase letters/digits (AKS limit), 0 <= min <= max <= 100, disk_gb >= 30, taints as key=value:NoSchedule|PreferNoSchedule|NoExecute."
   }
 }
 
@@ -305,5 +325,24 @@ variable "budget" {
       alltrue([for t in var.budget.thresholds : t > 0 && t <= 1000])
     )
     error_message = "budget: monthly_amount must be positive, currency a 3-letter ISO code, and 1-4 thresholds between 1 and 1000 (%)."
+  }
+}
+
+variable "container_registry" {
+  description = "Private container registry (ECR / ACR / Artifact Registry): { enabled, repositories (AWS creates one ECR repository each), immutable_tags, retention_count }. Workloads created by this module get pull access."
+  type = object({
+    enabled         = optional(bool, false)
+    repositories    = optional(list(string), ["app"])
+    immutable_tags  = optional(bool, true)
+    retention_count = optional(number, 30)
+  })
+  default = {}
+
+  validation {
+    condition = (
+      var.container_registry.retention_count >= 1 && var.container_registry.retention_count <= 1000 &&
+      alltrue([for r in var.container_registry.repositories : can(regex("^[a-z][a-z0-9-]{0,62}$", r))])
+    )
+    error_message = "container_registry: retention_count 1-1000 and lowercase repository names."
   }
 }

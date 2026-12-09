@@ -25,11 +25,13 @@ module "aws" {
   monitoring            = var.monitoring
   deletion_protection   = var.deletion_protection
   budget                = var.budget
+  container_registry    = var.container_registry
 
   storage_force_destroy = var.storage_force_destroy
   availability_zones    = var.aws.availability_zones
   certificate_arn       = var.aws.certificate_arn
   enable_waf            = var.aws.enable_waf
+  nat_per_az            = var.aws.nat_per_az
 }
 
 module "azure" {
@@ -56,6 +58,7 @@ module "azure" {
   monitoring            = var.monitoring
   deletion_protection   = var.deletion_protection
   budget                = var.budget
+  container_registry    = var.container_registry
 
   resource_group_name      = var.azure.resource_group_name
   storage_replication_type = var.azure.storage_replication_type
@@ -85,6 +88,7 @@ module "gcp" {
   monitoring            = var.monitoring
   deletion_protection   = var.deletion_protection
   budget                = var.budget
+  container_registry    = var.container_registry
 
   storage_force_destroy = var.storage_force_destroy
   project_id            = coalesce(var.gcp.project_id, "unset")

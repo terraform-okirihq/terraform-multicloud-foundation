@@ -111,6 +111,11 @@ output "budget" {
   value       = var.budget
 }
 
+output "container_registry" {
+  description = "Container registry settings."
+  value       = var.container_registry
+}
+
 output "deletion_protection" {
   description = "Whether stateful resources are protected from deletion."
   value       = var.deletion_protection

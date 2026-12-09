@@ -62,8 +62,13 @@ output "servers" {
 }
 
 output "nat_public_ip" {
-  description = "Static egress IP of the NAT gateway (null when NAT is disabled)."
-  value       = one(aws_eip.nat[*].public_ip)
+  description = "Static egress IP of the (first) NAT gateway (null when NAT is disabled)."
+  value       = try(aws_eip.nat[0].public_ip, null)
+}
+
+output "nat_public_ips" {
+  description = "Static egress IPs of all NAT gateways."
+  value       = aws_eip.nat[*].public_ip
 }
 
 # AWS-specific extra outputs.
@@ -132,5 +137,13 @@ output "budget" {
     id       = aws_budgets_budget.this[0].id
     amount   = local.budget.monthly_amount
     currency = local.budget.currency
+  } : null
+}
+
+output "container_registry" {
+  description = "Registry: { url, repositories } (null when disabled). Push images as <url>/<repository>:<tag>."
+  value = local.registry_enabled ? {
+    url          = "${data.aws_caller_identity.current.account_id}.dkr.ecr.${var.region}.amazonaws.com/${local.name_prefix}"
+    repositories = { for k, r in aws_ecr_repository.this : k => r.repository_url }
   } : null
 }

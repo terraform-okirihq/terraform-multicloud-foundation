@@ -137,6 +137,16 @@ variable "kubernetes" {
     authorized_cidrs = optional(list(string), ["0.0.0.0/0"])
     pod_cidr         = optional(string, "100.64.0.0/16")
     service_cidr     = optional(string, "172.20.0.0/16")
+    node_pools = optional(map(object({
+      size    = optional(string, "medium")
+      min     = optional(number, 0)
+      max     = optional(number, 3)
+      spot    = optional(bool, false)
+      gpu     = optional(bool, false)
+      disk_gb = optional(number, 100)
+      labels  = optional(map(string), {})
+      taints  = optional(list(string), [])
+    })), {})
   })
   default = {}
 }
@@ -211,6 +221,17 @@ variable "budget" {
   default = {}
 }
 
+variable "container_registry" {
+  description = "Private container registry (ECR / ACR / Artifact Registry): { enabled, repositories (AWS creates one ECR repository each), immutable_tags, retention_count }. Workloads created by this module get pull access."
+  type = object({
+    enabled         = optional(bool, false)
+    repositories    = optional(list(string), ["app"])
+    immutable_tags  = optional(bool, true)
+    retention_count = optional(number, 30)
+  })
+  default = {}
+}
+
 variable "deletion_protection" {
   description = "Protect stateful resources (databases, clusters, Cloud Run) from deletion."
   type        = bool
@@ -227,6 +248,7 @@ variable "aws" {
     availability_zones = optional(list(string))
     certificate_arn    = optional(string)
     enable_waf         = optional(bool, true)
+    nat_per_az         = optional(bool, false)
   })
   default = {}
 }

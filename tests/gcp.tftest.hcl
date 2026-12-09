@@ -211,3 +211,38 @@ run "budget_requires_billing_account" {
 
   expect_failures = [google_billing_budget.this]
 }
+
+run "node_pools_and_registry" {
+  module {
+    source = "./modules/gcp"
+  }
+
+  variables {
+    kubernetes = {
+      enabled = true
+      node_pools = {
+        spot = { spot = true, max = 10, taints = ["batch=true:NoExecute"] }
+        gpu  = { size = "large", gpu = true }
+      }
+    }
+    container_registry = { enabled = true, immutable_tags = false }
+    containers         = { web = { image = "nginx:1.27" } }
+  }
+
+  assert {
+    condition     = google_container_node_pool.pools["spot"].node_config[0].spot && one(google_container_node_pool.pools["spot"].node_config[0].taint).effect == "NO_EXECUTE"
+    error_message = "Spot pool or taint effect not configured."
+  }
+  assert {
+    condition     = google_container_node_pool.pools["gpu"].node_config[0].machine_type == "g2-standard-24" && one(google_container_node_pool.pools["gpu"].node_config[0].guest_accelerator).count == 2
+    error_message = "GPU pool needs a G2 machine with the matching number of L4 GPUs."
+  }
+  assert {
+    condition     = google_artifact_registry_repository.this[0].format == "DOCKER" && !google_artifact_registry_repository.this[0].docker_config[0].immutable_tags && length(google_kms_crypto_key_iam_member.artifact_registry) == 1
+    error_message = "Artifact Registry must be Docker, follow immutable_tags and use the CMK."
+  }
+  assert {
+    condition     = output.container_registry.url == "europe-west1-docker.pkg.dev/acme-dev-123/acme-dev"
+    error_message = "Registry URL wrong."
+  }
+}

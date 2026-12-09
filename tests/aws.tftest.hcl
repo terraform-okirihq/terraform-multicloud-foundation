@@ -309,3 +309,76 @@ run "no_budget_by_default" {
     error_message = "Budgets are opt-in."
   }
 }
+
+run "nat_per_az" {
+  module {
+    source = "./modules/aws"
+  }
+
+  variables {
+    nat_per_az = true
+  }
+
+  assert {
+    condition     = length(aws_nat_gateway.this) == 2 && length(aws_route_table.private) == 2 && length(output.nat_public_ips) == 2
+    error_message = "Expected one NAT gateway and private route table per AZ."
+  }
+  assert {
+    condition     = aws_route_table_association.private["private-a"].route_table_id != aws_route_table_association.private["private-b"].route_table_id
+    error_message = "Private subnets in different AZs must use their own AZ's NAT route table."
+  }
+}
+
+run "single_nat_by_default" {
+  command = plan
+  module {
+    source = "./modules/aws"
+  }
+
+  assert {
+    condition     = length(aws_nat_gateway.this) == 1 && length(aws_route_table.private) == 1
+    error_message = "A single NAT gateway is the default."
+  }
+}
+
+run "node_pools_and_registry" {
+  module {
+    source = "./modules/aws"
+  }
+
+  variables {
+    kubernetes = {
+      enabled = true
+      node_pools = {
+        batch = { size = "large", max = 20, spot = true, labels = { workload = "batch" }, taints = ["batch=true:NoSchedule"] }
+        gpu   = { size = "small", max = 2, gpu = true }
+      }
+    }
+    container_registry = { enabled = true, repositories = ["api", "worker"], retention_count = 10 }
+  }
+
+  assert {
+    condition     = aws_eks_node_group.pools["batch"].capacity_type == "SPOT" && tolist(aws_eks_node_group.pools["batch"].instance_types) == tolist(["m6i.xlarge"])
+    error_message = "Spot pool not configured."
+  }
+  assert {
+    condition     = one(aws_eks_node_group.pools["batch"].taint).effect == "NO_SCHEDULE" && one(aws_eks_node_group.pools["batch"].taint).key == "batch"
+    error_message = "Taints must be translated to EKS effects."
+  }
+  assert {
+    condition     = aws_eks_node_group.pools["gpu"].ami_type == "AL2023_x86_64_NVIDIA" && tolist(aws_eks_node_group.pools["gpu"].instance_types) == tolist(["g5.xlarge"]) && length(aws_eks_node_group.pools["gpu"].taint) == 1
+    error_message = "GPU pool needs the NVIDIA AMI, a GPU instance type and the GPU taint."
+  }
+  assert {
+    condition     = aws_eks_node_group.pools["gpu"].scaling_config[0].min_size == 0
+    error_message = "Extra pools scale from zero by default."
+  }
+  assert {
+    condition     = length(aws_ecr_repository.this) == 2 && aws_ecr_repository.this["api"].image_tag_mutability == "IMMUTABLE" && aws_ecr_repository.this["api"].encryption_configuration[0].encryption_type == "KMS"
+    error_message = "ECR repositories must be immutable and KMS-encrypted."
+  }
+  assert {
+    condition     = output.container_registry.url == "123456789012.dkr.ecr.us-east-1.amazonaws.com/acme-test"
+    error_message = "Registry URL wrong."
+  }
+}

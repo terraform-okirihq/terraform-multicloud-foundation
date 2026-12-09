@@ -220,3 +220,58 @@ run "budget" {
     error_message = "Expected three actual alerts plus one forecast alert."
   }
 }
+
+run "node_pools" {
+  module {
+    source = "./modules/azure"
+  }
+
+  variables {
+    kubernetes = {
+      enabled = true
+      node_pools = {
+        spot = { spot = true, max = 10 }
+        gpu  = { size = "medium", gpu = true, taints = ["team=ml:NoSchedule"] }
+      }
+    }
+  }
+
+  assert {
+    condition     = azurerm_kubernetes_cluster_node_pool.pools["spot"].priority == "Spot" && contains(azurerm_kubernetes_cluster_node_pool.pools["spot"].node_taints, "kubernetes.azure.com/scalesetpriority=spot:NoSchedule")
+    error_message = "Spot pool must declare the taint AKS adds."
+  }
+  assert {
+    condition     = length(azurerm_kubernetes_cluster_node_pool.pools["spot"].upgrade_settings) == 0 && length(azurerm_kubernetes_cluster_node_pool.pools["gpu"].upgrade_settings) == 1
+    error_message = "Surge upgrade settings only apply to regular pools."
+  }
+  assert {
+    condition     = azurerm_kubernetes_cluster_node_pool.pools["gpu"].vm_size == "Standard_NC8as_T4_v3" && length(azurerm_kubernetes_cluster_node_pool.pools["gpu"].node_taints) == 2
+    error_message = "GPU pool needs a GPU VM size, the user taint and the GPU taint."
+  }
+  assert {
+    condition     = azurerm_kubernetes_cluster.this[0].default_node_pool[0].only_critical_addons_enabled
+    error_message = "System pool should only run critical add-ons when user pools exist."
+  }
+}
+
+# The AKS kubelet identity is created by Azure and cannot be produced by
+# mocks, so the AKS AcrPull grant is covered by integration tests (#15).
+run "container_registry" {
+  module {
+    source = "./modules/azure"
+  }
+
+  variables {
+    container_registry = { enabled = true, repositories = ["api"] }
+    containers         = { web = { image = "nginx:1.27" } }
+  }
+
+  assert {
+    condition     = !azurerm_container_registry.this[0].admin_enabled && length(azurerm_role_assignment.acr_pull_containers) == 1 && length(azurerm_role_assignment.acr_pull_aks) == 0
+    error_message = "ACR must disable the admin user and grant AcrPull to Container Apps."
+  }
+  assert {
+    condition     = output.container_registry.repositories["api"] == "crmock.azurecr.io/api"
+    error_message = "Repository URL wrong."
+  }
+}
