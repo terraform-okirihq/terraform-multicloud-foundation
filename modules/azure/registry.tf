@@ -7,6 +7,13 @@ locals {
 }
 
 resource "azurerm_container_registry" "this" {
+  #checkov:skip=CKV_AZURE_139:Private networking needs the Premium SKU; Standard is used (see issue for a Premium option)
+  #checkov:skip=CKV_AZURE_164:Content trust needs the Premium SKU
+  #checkov:skip=CKV_AZURE_165:Geo-replication needs the Premium SKU
+  #checkov:skip=CKV_AZURE_166:Quarantine needs the Premium SKU
+  #checkov:skip=CKV_AZURE_167:Retention policies need the Premium SKU
+  #checkov:skip=CKV_AZURE_233:Zone redundancy needs the Premium SKU
+  #checkov:skip=CKV_AZURE_237:Dedicated data endpoints need the Premium SKU
   count = local.registry_enabled ? 1 : 0
 
   name                          = "cr${substr(local.storage_prefix, 0, 16)}${local.suffix}"

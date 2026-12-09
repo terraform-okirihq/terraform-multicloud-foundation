@@ -8,6 +8,7 @@ locals {
 }
 
 resource "aws_ecr_repository" "this" {
+  #checkov:skip=CKV_AWS_51:Immutable by default; container_registry.immutable_tags = false is an explicit opt-out
   for_each = local.ecr_repositories
 
   region               = var.region
