@@ -58,7 +58,7 @@ jobs:
           severity: CRITICAL,HIGH,MEDIUM
           trivyignores: .trivyignore.yaml
           exit-code: "0" # report to the Security tab; set "1" to block merges
-      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork)
         with:
           sarif_file: trivy.sarif
@@ -89,7 +89,7 @@ jobs:
           for f in results/*.sarif; do
             jq '(.runs[].results) |= map(select((.suppressions // []) | length == 0))' "$f" > "checkov-sarif/$(basename "$f")"
           done
-      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork)
         with:
           sarif_file: checkov-sarif
